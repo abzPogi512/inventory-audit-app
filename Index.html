@@ -84,7 +84,9 @@
       border-radius: 10px;
     }
 
-    #reader video { object-fit: cover; }
+    #reader video {
+      object-fit: cover;
+    }
 
     .hidden { display: none !important; }
 
@@ -181,20 +183,34 @@
 
       <div id="reader"></div>
 
-      <button id="startScannerBtn" onclick="readBarcode()">
-        READ BARCODE NOW
+      <!-- Hidden reader used only to decode snapshot images -->
+      <div id="snapshot-reader" class="hidden"></div>
+
+      <button id="startScannerBtn" onclick="startScanner()">
+        START CAMERA
       </button>
 
-      <button id="stopScannerBtn"
-              class="secondary hidden"
-              onclick="stopScanner()">
-        Stop Camera
+      <button
+        id="captureBarcodeBtn"
+        class="success hidden"
+        onclick="captureAndReadBarcode()"
+      >
+        SNAPSHOT & READ BARCODE
+      </button>
+
+      <button
+        id="stopScannerBtn"
+        class="secondary hidden"
+        onclick="stopScanner()"
+      >
+        STOP CAMERA
       </button>
 
       <p class="muted">
-        Allow camera access when your phone asks. Use the rear camera.
-        Keep the barcode well lit, in focus, and inside the scan box.
-        The app must use HTTPS.
+        1. Start the camera.
+        2. Position the barcode inside the camera view.
+        3. Press SNAPSHOT & READ BARCODE to capture and read it.
+        The camera must use HTTPS and have permission to access your camera.
       </p>
 
       <label for="manualBarcode">Or enter barcode manually</label>
@@ -294,7 +310,7 @@ let currentProduct = null;
 
 
 /* =====================================
-   BARCODE SCANNER
+   BARCODE FORMATS
 ===================================== */
 
 function getSupportedBarcodeFormats() {
@@ -317,16 +333,24 @@ function getSupportedBarcodeFormats() {
 }
 
 
-/* This is the function triggered by the READ BARCODE NOW button. */
-async function readBarcode() {
-  if (scannerRunning) {
+/* =====================================
+   START LIVE CAMERA
+===================================== */
+
+async function startScanner() {
+  if (
+    typeof Html5Qrcode === "undefined" ||
+    typeof Html5QrcodeSupportedFormats === "undefined"
+  ) {
     showMessage(
       "scanMessage",
-      "The scanner is already running. Point the camera at the barcode.",
-      "info"
+      "Barcode scanner library did not load. Check your internet connection.",
+      "error"
     );
     return;
   }
+
+  if (scannerRunning) return;
 
   if (currentProduct) {
     showMessage(
@@ -336,31 +360,6 @@ async function readBarcode() {
     );
     return;
   }
-
-  showMessage(
-    "scanMessage",
-    "Opening camera. Point it at the product barcode...",
-    "info"
-  );
-
-  await startScanner();
-}
-
-
-async function startScanner() {
-  if (
-    typeof Html5Qrcode === "undefined" ||
-    typeof Html5QrcodeSupportedFormats === "undefined"
-  ) {
-    showMessage(
-      "scanMessage",
-      "The barcode scanner library did not load. Check your internet connection and reload the app.",
-      "error"
-    );
-    return;
-  }
-
-  if (scannerRunning) return;
 
   const startButton = document.getElementById("startScannerBtn");
 
@@ -378,44 +377,22 @@ async function startScanner() {
     await scanner.start(
       { facingMode: "environment" },
       {
-        fps: 15,
+        fps: 10,
 
-        qrbox: (viewfinderWidth, viewfinderHeight) => ({
-          width: Math.floor(Math.min(viewfinderWidth * 0.92, 420)),
-          height: Math.floor(Math.min(viewfinderHeight * 0.38, 180))
+        qrbox: (width, height) => ({
+          width: Math.floor(Math.min(width * 0.92, 420)),
+          height: Math.floor(Math.min(height * 0.5, 220))
         }),
 
         aspectRatio: 1.777,
         disableFlip: true
       },
 
-      async (decodedText) => {
-        if (processingScan || currentProduct) return;
+      // Do not automatically read barcodes.
+      // Reading happens only when the snapshot button is pressed.
+      () => {},
 
-        processingScan = true;
-
-        const barcode = String(decodedText || "").trim();
-
-        if (!barcode) {
-          processingScan = false;
-          return;
-        }
-
-        document.getElementById("manualBarcode").value = barcode;
-
-        showMessage(
-          "scanMessage",
-          "Barcode detected: " + barcode + "\nLooking up product...",
-          "info"
-        );
-
-        await findProduct(barcode);
-      },
-
-      () => {
-        // No barcode found in this frame.
-        // The scanner continues reading.
-      }
+      () => {}
     );
 
     scannerRunning = true;
@@ -423,37 +400,185 @@ async function startScanner() {
     startButton.classList.add("hidden");
 
     document
+      .getElementById("captureBarcodeBtn")
+      .classList.remove("hidden");
+
+    document
       .getElementById("stopScannerBtn")
       .classList.remove("hidden");
 
     showMessage(
       "scanMessage",
-      "Camera is active. Point the barcode inside the scan box.",
-      "success-msg"
+      "Camera is ready. Position the barcode and press SNAPSHOT & READ BARCODE.",
+      "info"
     );
 
   } catch (error) {
-    console.error("Camera scanner error:", error);
+    console.error("Camera error:", error);
 
     showMessage(
       "scanMessage",
-      "Unable to start the camera: " +
+      "Unable to start camera: " +
       (error.message || error) +
-      "\n\nCheck camera permission, use HTTPS, allow the rear camera, clean the lens, and provide good lighting.",
+      "\n\nCheck camera permission, HTTPS connection, and camera availability.",
       "error"
     );
 
-    processingScan = false;
-
   } finally {
     startButton.disabled = false;
-
-    if (!scannerRunning) {
-      startButton.textContent = "READ BARCODE NOW";
-    }
+    startButton.textContent = "START CAMERA";
   }
 }
 
+
+/* =====================================
+   SNAPSHOT AND READ BARCODE
+===================================== */
+
+async function captureAndReadBarcode() {
+  if (!scanner || !scannerRunning) {
+    showMessage(
+      "scanMessage",
+      "Please start the camera first.",
+      "error"
+    );
+    return;
+  }
+
+  if (processingScan) return;
+
+  if (currentProduct) {
+    showMessage(
+      "scanMessage",
+      "Please save or cancel the current product first.",
+      "info"
+    );
+    return;
+  }
+
+  const captureButton =
+    document.getElementById("captureBarcodeBtn");
+
+  captureButton.disabled = true;
+  captureButton.textContent = "CAPTURING AND READING...";
+
+  processingScan = true;
+
+  try {
+    const video = document.querySelector("#reader video");
+
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      throw new Error(
+        "Camera image is not ready. Please wait and try again."
+      );
+    }
+
+    // Capture the current camera frame.
+    const canvas = document.createElement("canvas");
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    const context = canvas.getContext("2d");
+
+    context.drawImage(
+      video,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    // Convert snapshot into an image file.
+    const blob = await new Promise(resolve => {
+      canvas.toBlob(resolve, "image/png");
+    });
+
+    if (!blob) {
+      throw new Error("Could not capture camera image.");
+    }
+
+    const imageFile = new File(
+      [blob],
+      "barcode-snapshot.png",
+      { type: "image/png" }
+    );
+
+    showMessage(
+      "scanMessage",
+      "Snapshot captured. Reading barcode...",
+      "info"
+    );
+
+    // Use a separate reader for the snapshot.
+    // The live camera reader remains open.
+    const snapshotScanner = new Html5Qrcode(
+      "snapshot-reader",
+      {
+        formatsToSupport: getSupportedBarcodeFormats(),
+        verbose: false
+      }
+    );
+
+    let barcode;
+
+    try {
+      barcode = await snapshotScanner.scanFile(
+        imageFile,
+        false
+      );
+    } finally {
+      try {
+        await snapshotScanner.clear();
+      } catch (clearError) {
+        console.warn("Snapshot reader cleanup:", clearError);
+      }
+    }
+
+    barcode = String(barcode || "").trim();
+
+    if (!barcode) {
+      throw new Error("No barcode was detected in the snapshot.");
+    }
+
+    document.getElementById("manualBarcode").value = barcode;
+
+    showMessage(
+      "scanMessage",
+      "Barcode detected: " + barcode + "\nSearching Product Master...",
+      "success-msg"
+    );
+
+    await findProduct(barcode);
+
+  } catch (error) {
+    console.error("Snapshot reading error:", error);
+
+    showMessage(
+      "scanMessage",
+      "Barcode could not be read.\n\n" +
+      "Please make sure:\n" +
+      "• The complete barcode is visible.\n" +
+      "• The barcode is in focus.\n" +
+      "• There is enough light.\n" +
+      "• The camera is not shaking.\n\n" +
+      "Try pressing SNAPSHOT & READ BARCODE again.\n\n" +
+      "Details: " + (error.message || error),
+      "error"
+    );
+
+  } finally {
+    processingScan = false;
+
+    captureButton.disabled = false;
+    captureButton.textContent = "SNAPSHOT & READ BARCODE";
+  }
+}
+
+
+/* =====================================
+   STOP CAMERA
+===================================== */
 
 async function stopScanner() {
   if (scanner && scannerRunning) {
@@ -471,11 +596,15 @@ async function stopScanner() {
     .classList.remove("hidden");
 
   document
+    .getElementById("captureBarcodeBtn")
+    .classList.add("hidden");
+
+  document
     .getElementById("stopScannerBtn")
     .classList.add("hidden");
 
   document.getElementById("startScannerBtn").textContent =
-    "READ BARCODE NOW";
+    "START CAMERA";
 }
 
 
@@ -489,13 +618,11 @@ function showMessage(elementId, message, type) {
   el.textContent = message;
 }
 
-
 function clearMessage(elementId) {
   const el = document.getElementById(elementId);
   el.textContent = "";
   el.className = "";
 }
-
 
 async function apiRequest(payload) {
   const response = await fetch(API_ENDPOINT, {
@@ -537,8 +664,11 @@ async function apiRequest(payload) {
 ===================================== */
 
 function startSession() {
-  const countBy = document.getElementById("countBy").value.trim();
-  const auditedBy = document.getElementById("auditedBy").value.trim();
+  const countBy =
+    document.getElementById("countBy").value.trim();
+
+  const auditedBy =
+    document.getElementById("auditedBy").value.trim();
 
   if (!countBy || !auditedBy) {
     alert("Please enter both Count By and Audited By.");
@@ -564,10 +694,8 @@ function startSession() {
   showApp();
 }
 
-
 function showApp() {
   document.getElementById("sessionCard").classList.add("hidden");
-
   document.getElementById("appArea").classList.remove("hidden");
 
   document.getElementById("sessionCountBy").textContent =
@@ -576,7 +704,6 @@ function showApp() {
   document.getElementById("sessionAuditedBy").textContent =
     session.auditedBy;
 }
-
 
 async function closeSession() {
   if (
@@ -596,7 +723,6 @@ async function closeSession() {
   processingScan = false;
 
   document.getElementById("appArea").classList.add("hidden");
-
   document.getElementById("sessionCard").classList.remove("hidden");
 
   document.getElementById("countBy").value = "";
@@ -628,7 +754,6 @@ async function lookupManualBarcode() {
   await findProduct(barcode);
 }
 
-
 async function findProduct(barcode) {
   clearMessage("scanMessage");
   clearMessage("saveMessage");
@@ -648,7 +773,6 @@ async function findProduct(barcode) {
         "error"
       );
 
-      processingScan = false;
       return;
     }
 
@@ -674,10 +798,8 @@ async function findProduct(barcode) {
 
   } catch (error) {
     showMessage("scanMessage", error.message, "error");
-    processingScan = false;
   }
 }
-
 
 function displayProduct(product) {
   const details = document.getElementById("productDetails");
@@ -792,8 +914,6 @@ async function saveInventory() {
     document.getElementById("actualQuantity").value = "";
     document.getElementById("category").value = "";
     document.getElementById("remarks").value = "";
-
-    processingScan = false;
 
   } catch (error) {
     showMessage("saveMessage", error.message, "error");
@@ -941,12 +1061,6 @@ async function uploadProductFile() {
     );
 
     uploadButton.textContent = "Uploading...";
-
-    /*
-      IMPORTANT:
-      This uses the single upload action supported by
-      the previously shared Google Apps Script code.
-    */
 
     const result = await apiRequest({
       action: "upload",
