@@ -1,798 +1,488 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#172554" />
-    <title>Garment Inventory Audit</title>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#172554" />
+  <title>Garment Inventory Audit</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; background: #f1f5f9; color: #172033; font-family: Arial, sans-serif; }
+    .container { max-width: 760px; margin: auto; }
+    .header { background: #172554; color: white; padding: 20px; border-radius: 14px; margin-bottom: 16px; }
+    .header h1 { margin: 0 0 6px; font-size: 23px; }
+    .header p { margin: 0; color: #dbeafe; font-size: 14px; }
+    .card { background: white; padding: 18px; border-radius: 14px; margin-bottom: 16px; box-shadow: 0 2px 8px #0000000d; }
+    h2 { font-size: 18px; margin: 0 0 14px; }
+    label { display: block; font-size: 14px; font-weight: bold; margin: 13px 0 6px; }
+    input, select { width: 100%; padding: 13px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 16px; background: white; }
+    button { width: 100%; padding: 14px; margin-top: 12px; border: 0; border-radius: 9px; font-size: 16px; font-weight: bold; background: #1d4ed8; color: white; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #475569; }
+    button.success { background: #15803d; }
+    button.danger { background: #b91c1c; }
+    #reader { width: 100%; overflow: hidden; border-radius: 10px; }
+    #reader video { object-fit: cover; }
+    .hidden { display: none !important; }
+    .product-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .product-field { background: #f8fafc; padding: 10px; border-radius: 8px; min-width: 0; }
+    .product-field small { display: block; color: #64748b; margin-bottom: 5px; }
+    .product-field strong { display: block; overflow-wrap: anywhere; }
+    .message { padding: 12px; border-radius: 8px; margin-top: 12px; font-size: 14px; white-space: pre-wrap; }
+    .info { background: #dbeafe; color: #1e40af; }
+    .error { background: #fee2e2; color: #991b1b; }
+    .success-msg { background: #dcfce7; color: #166534; }
+    .session-line { font-size: 14px; line-height: 1.6; }
+    .muted { color: #64748b; font-size: 13px; }
+    @media (max-width: 480px) { body { padding: 10px; } .product-grid { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Inventory Audit</h1>
+    <p>Barcode scanning and bundle quantity verification</p>
+  </div>
 
-    <script src="https://unpkg.com/html5-qrcode"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <section class="card" id="sessionCard">
+    <h2>Inventory Session</h2>
+    <label for="countBy">Count By</label>
+    <input id="countBy" placeholder="Enter name of person counting" />
+    <label for="auditedBy">Audited By</label>
+    <input id="auditedBy" placeholder="Enter name of auditor" />
+    <button id="startSessionBtn" onclick="startSession()">Start Inventory Session</button>
+  </section>
 
-    <style>
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        padding: 16px;
-        background: #f1f5f9;
-        color: #172033;
-        font-family: Arial, sans-serif;
-      }
-      .container {
-        max-width: 760px;
-        margin: auto;
-      }
-      .header {
-        background: #172554;
-        color: white;
-        padding: 20px;
-        border-radius: 14px;
-        margin-bottom: 16px;
-      }
-      .header h1 {
-        margin: 0 0 6px;
-        font-size: 23px;
-      }
-      .header p {
-        margin: 0;
-        color: #dbeafe;
-        font-size: 14px;
-      }
-      .card {
-        background: white;
-        padding: 18px;
-        border-radius: 14px;
-        margin-bottom: 16px;
-        box-shadow: 0 2px 8px #0000000d;
-      }
-      h2 {
-        font-size: 18px;
-        margin: 0 0 14px;
-      }
-      label {
-        display: block;
-        font-size: 14px;
-        font-weight: bold;
-        margin: 13px 0 6px;
-      }
-      input,
-      select {
-        width: 100%;
-        padding: 13px;
-        border: 1px solid #cbd5e1;
-        border-radius: 9px;
-        font-size: 16px;
-        background: white;
-      }
-      button {
-        width: 100%;
-        padding: 14px;
-        margin-top: 12px;
-        border: 0;
-        border-radius: 9px;
-        font-size: 16px;
-        font-weight: bold;
-        background: #1d4ed8;
-        color: white;
-        cursor: pointer;
-      }
-      button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      button.secondary {
-        background: #475569;
-      }
-      button.success {
-        background: #15803d;
-      }
-      button.danger {
-        background: #b91c1c;
-      }
-      #reader {
-        width: 100%;
-        overflow: hidden;
-        border-radius: 10px;
-      }
-      .hidden {
-        display: none !important;
-      }
-      .product-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
-      }
-      .product-field {
-        background: #f8fafc;
-        padding: 10px;
-        border-radius: 8px;
-        min-width: 0;
-      }
-      .product-field small {
-        display: block;
-        color: #64748b;
-        margin-bottom: 5px;
-      }
-      .product-field strong {
-        display: block;
-        overflow-wrap: anywhere;
-      }
-      .message {
-        padding: 12px;
-        border-radius: 8px;
-        margin-top: 12px;
-        font-size: 14px;
-        white-space: pre-wrap;
-      }
-      .info {
-        background: #dbeafe;
-        color: #1e40af;
-      }
-      .error {
-        background: #fee2e2;
-        color: #991b1b;
-      }
-      .success-msg {
-        background: #dcfce7;
-        color: #166534;
-      }
-      .session-line {
-        font-size: 14px;
-        line-height: 1.6;
-      }
-      .muted {
-        color: #64748b;
-        font-size: 13px;
-      }
-      @media (max-width: 480px) {
-        body {
-          padding: 10px;
-        }
-        .product-grid {
-          grid-template-columns: 1fr 1fr;
-        }
-      }
-    </style>
-  </head>
-
-  <body>
-    <div class="container">
-      <div class="header">
-        <h1>Inventory Audit</h1>
-        <p>Barcode scanning and bundle quantity verification</p>
+  <main id="appArea" class="hidden">
+    <section class="card">
+      <h2>Current Session</h2>
+      <div class="session-line">
+        <strong>Count By:</strong> <span id="sessionCountBy"></span><br />
+        <strong>Audited By:</strong> <span id="sessionAuditedBy"></span>
       </div>
+      <button class="danger" onclick="closeSession()">Close Inventory Session</button>
+      <p class="muted">Closing the session clears the session names and duplicate-check session ID from this browser tab.</p>
+    </section>
 
-      <!-- SESSION SETUP -->
-      <section class="card" id="sessionCard">
-        <h2>Inventory Session</h2>
-        <label for="countBy">Count By</label>
-        <input id="countBy" placeholder="Enter name of person counting" />
+    <section class="card">
+      <h2>1. Scan Barcode</h2>
+      <div id="reader"></div>
+      <button id="startScannerBtn" onclick="startScanner()">Start Camera Scanner</button>
+      <button id="stopScannerBtn" class="secondary hidden" onclick="stopScanner()">Stop Camera</button>
+      <p class="muted">Allow camera access when your phone asks. Use the rear camera and keep the barcode well lit, in focus, and inside the scan box. The app must use HTTPS.</p>
+      <label for="manualBarcode">Or enter barcode manually</label>
+      <input id="manualBarcode" placeholder="Enter or scan barcode" />
+      <button class="secondary" onclick="lookupManualBarcode()">Find Product</button>
+      <div id="scanMessage"></div>
+    </section>
 
-        <label for="auditedBy">Audited By</label>
-        <input id="auditedBy" placeholder="Enter name of auditor" />
+    <section class="card hidden" id="productCard">
+      <h2>2. Product Information</h2>
+      <div class="product-grid" id="productDetails"></div>
+      <label for="actualQuantity">Actual Quantity (Bundles)</label>
+      <input id="actualQuantity" type="number" min="0" step="1" inputmode="numeric" placeholder="Enter actual bundle count" />
+      <label for="category">Inventory Category</label>
+      <select id="category">
+        <option value="">Select category</option>
+        <option value="Work in process">Work in process</option>
+        <option value="Pre-Process">Pre-Process</option>
+        <option value="Finished Goods">Finished Goods</option>
+      </select>
+      <label for="remarks">Remarks (Optional)</label>
+      <input id="remarks" placeholder="Enter remarks if needed" />
+      <button class="success" id="saveBtn" onclick="saveInventory()">Save Inventory Count</button>
+      <button class="secondary" onclick="clearCurrentProduct()">Cancel / Scan Another</button>
+      <div id="saveMessage"></div>
+    </section>
 
-        <button id="startSessionBtn" onclick="startSession()">
-          Start Inventory Session
-        </button>
-      </section>
+    <section class="card">
+      <h2>Product Master Upload</h2>
+      <p class="muted">Upload an Excel (.xlsx) or CSV file containing the product master. The column headers must match the required product fields.</p>
+      <input type="file" id="productFile" accept=".xlsx,.xls,.csv" />
+      <button class="secondary" onclick="uploadProductFile()">Upload Product Master</button>
+      <div id="uploadMessage"></div>
+      <p class="muted">Important: Uploading replaces the existing Product Master sheet. Back up your current product list first. Inventory Transactions will not be erased.</p>
+    </section>
+  </main>
+</div>
 
-      <!-- MAIN APP -->
-      <main id="appArea" class="hidden">
-        <section class="card">
-          <h2>Current Session</h2>
-          <div class="session-line">
-            <strong>Count By:</strong> <span id="sessionCountBy"></span><br />
-            <strong>Audited By:</strong> <span id="sessionAuditedBy"></span>
-          </div>
-          <button class="danger" onclick="closeSession()">
-            Close Inventory Session
-          </button>
-          <p class="muted">
-            Closing the session clears the session names and duplicate-check
-            session ID from this browser tab.
-          </p>
-        </section>
+<script>
+const API_ENDPOINT = "/.netlify/functions/api";
+const PRODUCT_FIELDS = [
+  "ID", "JoNumber", "bundleNumber", "Size", "TransNumber",
+  "colorofbra", "JOcoNumber", "BatchNumber", "Quantity", "barcode"
+];
 
-        <section class="card">
-          <h2>1. Scan Barcode</h2>
-          <div id="reader"></div>
-          <button id="startScannerBtn" onclick="startScanner()">
-            Start Camera Scanner
-          </button>
-          <button
-            id="stopScannerBtn"
-            class="secondary hidden"
-            onclick="stopScanner()"
-          >
-            Stop Camera
-          </button>
-          <p class="muted">
-            Allow camera access when your phone asks. The app must be opened
-            through its HTTPS website address.
-          </p>
-          <label for="manualBarcode">Or enter barcode manually</label>
-          <input id="manualBarcode" placeholder="Enter or scan barcode" />
-          <button class="secondary" onclick="lookupManualBarcode()">
-            Find Product
-          </button>
-          <div id="scanMessage"></div>
-        </section>
+let session = null;
+let scanner = null;
+let scannerRunning = false;
+let processingScan = false;
+let currentProduct = null;
 
-        <section class="card hidden" id="productCard">
-          <h2>2. Product Information</h2>
-          <div class="product-grid" id="productDetails"></div>
+/* Barcode formats supported by html5-qrcode. */
+function getSupportedBarcodeFormats() {
+  const names = [
+    "CODE_128", "CODE_39", "CODE_93",
+    "EAN_13", "EAN_8", "UPC_A", "UPC_E",
+    "ITF", "CODABAR", "QR_CODE"
+  ];
+  return names
+    .map(name => Html5QrcodeSupportedFormats[name])
+    .filter(format => format !== undefined);
+}
 
-          <label for="actualQuantity">Actual Quantity (Bundles)</label>
-          <input
-            id="actualQuantity"
-            type="number"
-            min="0"
-            step="1"
-            inputmode="numeric"
-            placeholder="Enter actual bundle count"
-          />
+function showMessage(elementId, message, type) {
+  const el = document.getElementById(elementId);
+  el.className = "message " + type;
+  el.textContent = message;
+}
+function clearMessage(elementId) {
+  const el = document.getElementById(elementId);
+  el.textContent = "";
+  el.className = "";
+}
 
-          <label for="category">Inventory Category</label>
-          <select id="category">
-            <option value="">Select category</option>
-            <option value="Work in process">Work in process</option>
-            <option value="Pre-Process">Pre-Process</option>
-            <option value="Finished Goods">Finished Goods</option>
-          </select>
+async function apiRequest(payload) {
+  const response = await fetch(API_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const responseText = await response.text();
+  let result;
+  try {
+    result = JSON.parse(responseText);
+  } catch (error) {
+    console.error("Server returned non-JSON response:", responseText);
+    throw new Error("The server returned an invalid response (HTTP " + response.status + "). Check the Netlify function and Google Apps Script deployment.");
+  }
+  if (!response.ok) throw new Error(result.error || "Server request failed (HTTP " + response.status + ").");
+  return result;
+}
 
-          <label for="remarks">Remarks (Optional)</label>
-          <input id="remarks" placeholder="Enter remarks if needed" />
+function startSession() {
+  const countBy = document.getElementById("countBy").value.trim();
+  const auditedBy = document.getElementById("auditedBy").value.trim();
+  if (!countBy || !auditedBy) {
+    alert("Please enter both Count By and Audited By.");
+    return;
+  }
+  session = {
+    sessionID: "SESSION-" + Date.now() + "-" + Math.random().toString(36).slice(2, 9),
+    countBy, auditedBy
+  };
+  sessionStorage.setItem("inventoryAuditSession", JSON.stringify(session));
+  showApp();
+}
+function showApp() {
+  document.getElementById("sessionCard").classList.add("hidden");
+  document.getElementById("appArea").classList.remove("hidden");
+  document.getElementById("sessionCountBy").textContent = session.countBy;
+  document.getElementById("sessionAuditedBy").textContent = session.auditedBy;
+}
+async function closeSession() {
+  if (!confirm("Close this inventory session? You will need to enter the names again.")) return;
+  await stopScanner();
+  sessionStorage.removeItem("inventoryAuditSession");
+  session = null;
+  currentProduct = null;
+  document.getElementById("appArea").classList.add("hidden");
+  document.getElementById("sessionCard").classList.remove("hidden");
+  document.getElementById("countBy").value = "";
+  document.getElementById("auditedBy").value = "";
+  clearCurrentProduct();
+}
 
-          <button class="success" id="saveBtn" onclick="saveInventory()">
-            Save Inventory Count
-          </button>
-          <button class="secondary" onclick="clearCurrentProduct()">
-            Cancel / Scan Another
-          </button>
-          <div id="saveMessage"></div>
-        </section>
+async function startScanner() {
+  if (typeof Html5Qrcode === "undefined" ||
+      typeof Html5QrcodeSupportedFormats === "undefined") {
+    showMessage("scanMessage", "The barcode scanner library did not load. Check your internet connection and reload the app.", "error");
+    return;
+  }
+  if (scannerRunning) return;
 
-        <section class="card">
-          <h2>Product Master Upload</h2>
-          <p class="muted">
-            Upload an Excel (.xlsx) or CSV file containing the product master.
-            The column headers must match the required product fields.
-          </p>
-          <input type="file" id="productFile" accept=".xlsx,.xls,.csv" />
-          <button class="secondary" onclick="uploadProductFile()">
-            Upload Product Master
-          </button>
-          <div id="uploadMessage"></div>
-          <p class="muted">
-            Important: Uploading replaces the existing Product Master sheet.
-            Back up your current product list first. Inventory Transactions will
-            not be erased.
-          </p>
-        </section>
-      </main>
-    </div>
+  const startButton = document.getElementById("startScannerBtn");
+  startButton.disabled = true;
+  startButton.textContent = "Opening camera...";
 
-    <script>
-      const API_ENDPOINT = "/.netlify/functions/api";
+  try {
+    if (!scanner) {
+      scanner = new Html5Qrcode("reader", {
+        formatsToSupport: getSupportedBarcodeFormats(),
+        verbose: false
+      });
+    }
 
-      const PRODUCT_FIELDS = [
-        "ID",
-        "JoNumber",
-        "bundleNumber",
-        "Size",
-        "TransNumber",
-        "colorofbra",
-        "JOcoNumber",
-        "BatchNumber",
-        "Quantity",
-        "barcode",
-      ];
-
-      let session = null;
-      let scanner = null;
-      let scannerRunning = false;
-      let processingScan = false;
-      let currentProduct = null;
-
-      function showMessage(elementId, message, type) {
-        const el = document.getElementById(elementId);
-        el.className = "message " + type;
-        el.textContent = message;
-      }
-
-      function clearMessage(elementId) {
-        const el = document.getElementById(elementId);
-        el.textContent = "";
-        el.className = "";
-      }
-
-      // async function apiRequest(payload) {
-      //   const response = await fetch(API_ENDPOINT, {
-      //     method: "POST",
-      //     headers: { "Content-Type": "application/json" },
-      //     body: JSON.stringify(payload)
-      //   });
-
-      //   const result = await response.json();
-
-      //   if (!response.ok) {
-      //     throw new Error(result.error || "Server request failed.");
-      //   }
-      //   return result;
-      // }
-
-      async function apiRequest(payload) {
-        const response = await fetch(API_ENDPOINT, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
-        });
-
-        const responseText = await response.text();
-
-        let result;
-
-        try {
-          result = JSON.parse(responseText);
-        } catch (error) {
-          console.error("Server returned non-JSON response:", responseText);
-
-          throw new Error(
-            "The server returned HTML or invalid JSON. " +
-              "Please check your API endpoint and server configuration. " +
-              "HTTP Status: " +
-              response.status,
-          );
-        }
-
-        if (!response.ok) {
-          throw new Error(result.error || "Server request failed.");
-        }
-
-        return result;
-      }
-
-      function startSession() {
-        const countBy = document.getElementById("countBy").value.trim();
-        const auditedBy = document.getElementById("auditedBy").value.trim();
-
-        if (!countBy || !auditedBy) {
-          alert("Please enter both Count By and Audited By.");
-          return;
-        }
-
-        session = {
-          sessionID:
-            "SESSION-" +
-            Date.now() +
-            "-" +
-            Math.random().toString(36).slice(2, 9),
-          countBy,
-          auditedBy,
-        };
-
-        sessionStorage.setItem(
-          "inventoryAuditSession",
-          JSON.stringify(session),
-        );
-        showApp();
-      }
-
-      function showApp() {
-        document.getElementById("sessionCard").classList.add("hidden");
-        document.getElementById("appArea").classList.remove("hidden");
-        document.getElementById("sessionCountBy").textContent = session.countBy;
-        document.getElementById("sessionAuditedBy").textContent =
-          session.auditedBy;
-      }
-
-      function closeSession() {
-        if (
-          !confirm(
-            "Close this inventory session? You will need to enter the names again.",
-          )
-        ) {
-          return;
-        }
-
-        stopScanner();
-        sessionStorage.removeItem("inventoryAuditSession");
-        session = null;
-        currentProduct = null;
-        document.getElementById("appArea").classList.add("hidden");
-        document.getElementById("sessionCard").classList.remove("hidden");
-        document.getElementById("countBy").value = "";
-        document.getElementById("auditedBy").value = "";
-        clearCurrentProduct();
-      }
-
-      async function startScanner() {
-        if (typeof Html5Qrcode === "undefined") {
-          showMessage(
-            "scanMessage",
-            "The barcode scanner library did not load. Check your internet connection and reload the app.",
-            "error",
-          );
-          return;
-        }
-
-        try {
-          if (!scanner) {
-            scanner = new Html5Qrcode("reader");
-          }
-
-          if (scannerRunning) return;
-
-          await scanner.start(
-            { facingMode: "environment" },
-            { fps: 10, qrbox: { width: 260, height: 160 } },
-            async (decodedText) => {
-              if (processingScan || currentProduct) return;
-              processingScan = true;
-              document.getElementById("manualBarcode").value = decodedText;
-              await findProduct(decodedText);
-            },
-            () => {},
-          );
-
-          scannerRunning = true;
-          document.getElementById("startScannerBtn").classList.add("hidden");
-          document.getElementById("stopScannerBtn").classList.remove("hidden");
-          clearMessage("scanMessage");
-        } catch (error) {
-          showMessage(
-            "scanMessage",
-            "Camera error: " +
-              (error.message || error) +
-              "\n\nCheck your browser camera permission and make sure the website uses HTTPS.",
-            "error",
-          );
-          processingScan = false;
-        }
-      }
-
-      async function stopScanner() {
-        if (scanner && scannerRunning) {
-          try {
-            await scanner.stop();
-            await scanner.clear();
-          } catch (e) {
-            console.log(e);
-          }
-        }
-        scannerRunning = false;
-        document.getElementById("startScannerBtn").classList.remove("hidden");
-        document.getElementById("stopScannerBtn").classList.add("hidden");
-      }
-
-      async function lookupManualBarcode() {
-        const barcode = document.getElementById("manualBarcode").value.trim();
-        if (!barcode) {
-          alert("Please scan or enter a barcode.");
-          return;
-        }
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 15,
+        qrbox: (viewfinderWidth, viewfinderHeight) => ({
+          width: Math.floor(Math.min(viewfinderWidth * 0.92, 420)),
+          height: Math.floor(Math.min(viewfinderHeight * 0.38, 180))
+        }),
+        aspectRatio: 1.777,
+        disableFlip: true
+      },
+      async (decodedText) => {
+        if (processingScan || currentProduct) return;
+        processingScan = true;
+        const barcode = String(decodedText || "").trim();
+        document.getElementById("manualBarcode").value = barcode;
+        showMessage("scanMessage", "Barcode detected. Looking up product...", "info");
         await findProduct(barcode);
+      },
+      () => {
+        // No barcode in this video frame; continue scanning.
       }
+    );
 
-      async function findProduct(barcode) {
-        clearMessage("scanMessage");
-        clearMessage("saveMessage");
-        currentProduct = null;
+    scannerRunning = true;
+    startButton.classList.add("hidden");
+    document.getElementById("stopScannerBtn").classList.remove("hidden");
+    clearMessage("scanMessage");
+  } catch (error) {
+    console.error("Camera scanner error:", error);
+    showMessage(
+      "scanMessage",
+      "Unable to start the camera: " + (error.message || error) +
+      "\n\nCheck camera permission, use HTTPS, allow the rear camera, clean the lens, and provide good lighting.",
+      "error"
+    );
+    processingScan = false;
+  } finally {
+    startButton.disabled = false;
+    startButton.textContent = "Start Camera Scanner";
+  }
+}
 
-        try {
-          const result = await apiRequest({
-            action: "lookup",
-            barcode,
-          });
+async function stopScanner() {
+  if (scanner && scannerRunning) {
+    try {
+      await scanner.stop();
+    } catch (error) {
+      console.warn("Scanner stop warning:", error);
+    }
+  }
+  scannerRunning = false;
+  document.getElementById("startScannerBtn").classList.remove("hidden");
+  document.getElementById("stopScannerBtn").classList.add("hidden");
+}
 
-          if (!result.ok || !result.product) {
-            showMessage(
-              "scanMessage",
-              result.error || "Product not found in Product Master.",
-              "error",
-            );
-            processingScan = false;
-            return;
-          }
+async function lookupManualBarcode() {
+  const barcode = document.getElementById("manualBarcode").value.trim();
+  if (!barcode) {
+    alert("Please scan or enter a barcode.");
+    return;
+  }
+  await findProduct(barcode);
+}
 
-          currentProduct = result.product;
-          displayProduct(currentProduct);
-          document.getElementById("productCard").classList.remove("hidden");
-          document.getElementById("actualQuantity").value = "";
-          document.getElementById("category").value = "";
-          document.getElementById("remarks").value = "";
-          showMessage(
-            "scanMessage",
-            "Product found. Enter the actual bundle quantity and category.",
-            "success-msg",
-          );
+async function findProduct(barcode) {
+  clearMessage("scanMessage");
+  clearMessage("saveMessage");
+  currentProduct = null;
+  try {
+    const result = await apiRequest({ action: "lookup", barcode });
+    if (!result.ok || !result.product) {
+      showMessage("scanMessage", result.error || "Product not found in Product Master.", "error");
+      processingScan = false;
+      return;
+    }
+    currentProduct = result.product;
+    displayProduct(currentProduct);
+    document.getElementById("productCard").classList.remove("hidden");
+    document.getElementById("actualQuantity").value = "";
+    document.getElementById("category").value = "";
+    document.getElementById("remarks").value = "";
+    showMessage("scanMessage", "Product found. Enter the actual bundle quantity and category.", "success-msg");
+    await stopScanner();
+  } catch (error) {
+    showMessage("scanMessage", error.message, "error");
+    processingScan = false;
+  }
+}
 
-          await stopScanner();
-        } catch (error) {
-          showMessage("scanMessage", error.message, "error");
-          processingScan = false;
-        }
+function displayProduct(product) {
+  const details = document.getElementById("productDetails");
+  details.innerHTML = "";
+  PRODUCT_FIELDS.forEach(field => {
+    const box = document.createElement("div");
+    box.className = "product-field";
+    const small = document.createElement("small");
+    small.textContent = field;
+    const strong = document.createElement("strong");
+    const value = product[field];
+    strong.textContent = value === undefined || value === null || value === "" ? "—" : String(value);
+    box.appendChild(small);
+    box.appendChild(strong);
+    details.appendChild(box);
+  });
+}
+
+async function saveInventory() {
+  if (!currentProduct) {
+    alert("Please scan a product first.");
+    return;
+  }
+  const actualQuantity = document.getElementById("actualQuantity").value;
+  const category = document.getElementById("category").value;
+  const remarks = document.getElementById("remarks").value.trim();
+  if (actualQuantity === "" || !Number.isInteger(Number(actualQuantity)) || Number(actualQuantity) < 0) {
+    alert("Please enter a valid whole-number bundle quantity.");
+    return;
+  }
+  if (!category) {
+    alert("Please select an inventory category.");
+    return;
+  }
+
+  const saveBtn = document.getElementById("saveBtn");
+  saveBtn.disabled = true;
+  saveBtn.textContent = "Saving...";
+  try {
+    const result = await apiRequest({
+      action: "save",
+      sessionID: session.sessionID,
+      countBy: session.countBy,
+      auditedBy: session.auditedBy,
+      category,
+      actualQuantity: Number(actualQuantity),
+      remarks,
+      barcode: currentProduct.barcode
+    });
+    if (!result.ok && result.duplicate) {
+      showMessage("saveMessage", "DUPLICATE BARCODE!\nThis barcode has already been saved in this inventory session.", "error");
+      return;
+    }
+    if (!result.ok) throw new Error(result.error || "Unable to save inventory count.");
+
+    showMessage("saveMessage", "Inventory count saved successfully.", "success-msg");
+    currentProduct = null;
+    document.getElementById("productCard").classList.add("hidden");
+    document.getElementById("manualBarcode").value = "";
+    document.getElementById("actualQuantity").value = "";
+    document.getElementById("category").value = "";
+    document.getElementById("remarks").value = "";
+    processingScan = false;
+  } catch (error) {
+    showMessage("saveMessage", error.message, "error");
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = "Save Inventory Count";
+  }
+}
+
+function clearCurrentProduct() {
+  currentProduct = null;
+  processingScan = false;
+  document.getElementById("productCard").classList.add("hidden");
+  document.getElementById("manualBarcode").value = "";
+  document.getElementById("actualQuantity").value = "";
+  document.getElementById("category").value = "";
+  document.getElementById("remarks").value = "";
+  clearMessage("saveMessage");
+}
+
+async function uploadProductFile() {
+  const fileInput = document.getElementById("productFile");
+  const file = fileInput.files[0];
+  if (!file) {
+    alert("Please select an Excel or CSV file.");
+    return;
+  }
+  if (typeof XLSX === "undefined") {
+    showMessage("uploadMessage", "The Excel/CSV library did not load. Check your internet connection.", "error");
+    return;
+  }
+
+  const uploadButton = document.querySelector('button[onclick="uploadProductFile()"]');
+  uploadButton.disabled = true;
+  uploadButton.textContent = "Preparing upload...";
+
+  try {
+    const data = await file.arrayBuffer();
+    const workbook = XLSX.read(data, { type: "array", raw: false });
+    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+    if (!rows.length) throw new Error("The selected file has no product records.");
+
+    const normalizedRows = rows.map(row => {
+      const normalized = {};
+      Object.keys(row).forEach(key => {
+        const match = PRODUCT_FIELDS.find(field => field.toLowerCase() === String(key).trim().toLowerCase());
+        if (match) normalized[match] = row[key];
+      });
+      return normalized;
+    });
+
+    const missingHeaders = PRODUCT_FIELDS.filter(field => !Object.keys(normalizedRows[0]).includes(field));
+    if (missingHeaders.length) throw new Error("Missing required column headers: " + missingHeaders.join(", "));
+
+    const seenBarcodes = new Set();
+    const uniqueRows = normalizedRows.filter(row => {
+      const barcode = String(row.barcode ?? "").trim().toUpperCase();
+      if (!barcode || seenBarcodes.has(barcode)) return false;
+      seenBarcodes.add(barcode);
+      return true;
+    });
+    if (!uniqueRows.length) throw new Error("No valid barcode records to import.");
+
+    if (!confirm(
+      "You are about to replace the existing Product Master with " + uniqueRows.length +
+      " unique product rows.\n\nThe existing Product Master will remain unchanged unless every batch uploads successfully.\n\nContinue?"
+    )) return;
+
+    const uploadId = "UPLOAD-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+    const batchSize = 100;
+    const totalBatches = Math.ceil(uniqueRows.length / batchSize);
+
+    showMessage("uploadMessage", "Preparing safe upload...", "info");
+    const started = await apiRequest({ action: "uploadStart", uploadId, totalRows: uniqueRows.length });
+    if (!started.ok) throw new Error(started.error || "Could not start upload.");
+
+    for (let i = 0; i < totalBatches; i++) {
+      const batch = uniqueRows.slice(i * batchSize, (i + 1) * batchSize);
+      const result = await apiRequest({ action: "uploadBatch", uploadId, rows: batch });
+      if (!result.ok) {
+        throw new Error("Batch " + (i + 1) + " of " + totalBatches + " failed: " + (result.error || "Unknown upload error."));
       }
+      showMessage("uploadMessage",
+        "Uploading products: batch " + (i + 1) + " of " + totalBatches +
+        " (" + Math.min((i + 1) * batchSize, uniqueRows.length) + " of " + uniqueRows.length + " rows)...",
+        "info");
+    }
 
-      function displayProduct(product) {
-        const details = document.getElementById("productDetails");
-        details.innerHTML = "";
+    const finished = await apiRequest({ action: "uploadFinish", uploadId });
+    if (!finished.ok) throw new Error(finished.error || "Could not finalize Product Master.");
 
-        PRODUCT_FIELDS.forEach((field) => {
-          const box = document.createElement("div");
-          box.className = "product-field";
+    showMessage("uploadMessage",
+      "Product Master uploaded successfully. Imported: " + uniqueRows.length +
+      ". Skipped blank/duplicate barcodes: " + (rows.length - uniqueRows.length) + ".",
+      "success-msg");
+    fileInput.value = "";
+  } catch (error) {
+    showMessage("uploadMessage", error.message, "error");
+  } finally {
+    uploadButton.disabled = false;
+    uploadButton.textContent = "Upload Product Master";
+  }
+}
 
-          const small = document.createElement("small");
-          small.textContent = field;
-
-          const strong = document.createElement("strong");
-          const value = product[field];
-          strong.textContent =
-            value === undefined || value === null || value === ""
-              ? "—"
-              : String(value);
-
-          box.appendChild(small);
-          box.appendChild(strong);
-          details.appendChild(box);
-        });
-      }
-
-      async function saveInventory() {
-        if (!currentProduct) {
-          alert("Please scan a product first.");
-          return;
-        }
-
-        const actualQuantity = document.getElementById("actualQuantity").value;
-        const category = document.getElementById("category").value;
-        const remarks = document.getElementById("remarks").value.trim();
-
-        if (
-          actualQuantity === "" ||
-          !Number.isInteger(Number(actualQuantity)) ||
-          Number(actualQuantity) < 0
-        ) {
-          alert("Please enter a valid whole-number bundle quantity.");
-          return;
-        }
-
-        if (!category) {
-          alert("Please select an inventory category.");
-          return;
-        }
-
-        const saveBtn = document.getElementById("saveBtn");
-        saveBtn.disabled = true;
-        saveBtn.textContent = "Saving...";
-
-        try {
-          const result = await apiRequest({
-            action: "save",
-            sessionID: session.sessionID,
-            countBy: session.countBy,
-            auditedBy: session.auditedBy,
-            category,
-            actualQuantity: Number(actualQuantity),
-            remarks,
-            barcode: currentProduct.barcode,
-          });
-
-          if (!result.ok && result.duplicate) {
-            showMessage(
-              "saveMessage",
-              "DUPLICATE BARCODE!\nThis barcode has already been saved in this inventory session.",
-              "error",
-            );
-            return;
-          }
-
-          if (!result.ok) {
-            throw new Error(result.error || "Unable to save inventory count.");
-          }
-
-          showMessage(
-            "saveMessage",
-            "Inventory count saved successfully.",
-            "success-msg",
-          );
-          currentProduct = null;
-          document.getElementById("productCard").classList.add("hidden");
-          document.getElementById("manualBarcode").value = "";
-          document.getElementById("actualQuantity").value = "";
-          document.getElementById("category").value = "";
-          document.getElementById("remarks").value = "";
-          processingScan = false;
-        } catch (error) {
-          showMessage("saveMessage", error.message, "error");
-        } finally {
-          saveBtn.disabled = false;
-          saveBtn.textContent = "Save Inventory Count";
-        }
-      }
-
-      function clearCurrentProduct() {
-        currentProduct = null;
-        processingScan = false;
-        document.getElementById("productCard").classList.add("hidden");
-        document.getElementById("manualBarcode").value = "";
-        document.getElementById("actualQuantity").value = "";
-        document.getElementById("category").value = "";
-        document.getElementById("remarks").value = "";
-        clearMessage("saveMessage");
-      }
-
-      async function uploadProductFile() {
-        const fileInput = document.getElementById("productFile");
-        const file = fileInput.files[0];
-
-        if (!file) {
-          alert("Please select an Excel or CSV file.");
-          return;
-        }
-
-        if (typeof XLSX === "undefined") {
-          showMessage(
-            "uploadMessage",
-            "The Excel/CSV library did not load. Check your internet connection.",
-            "error"
-          );
-          return;
-        }
-
-        const uploadButton = document.querySelector(
-          'button[onclick="uploadProductFile()"]'
-        );
-        uploadButton.disabled = true;
-        uploadButton.textContent = "Preparing upload...";
-
-        try {
-          const data = await file.arrayBuffer();
-          const workbook = XLSX.read(data, { type: "array", raw: false });
-          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
-
-          if (!rows.length) {
-            throw new Error("The selected file has no product records.");
-          }
-
-          const normalizedRows = rows.map((row) => {
-            const normalized = {};
-            Object.keys(row).forEach((key) => {
-              const match = PRODUCT_FIELDS.find(
-                (field) =>
-                  field.toLowerCase() === String(key).trim().toLowerCase()
-              );
-              if (match) normalized[match] = row[key];
-            });
-            return normalized;
-          });
-
-          const missingHeaders = PRODUCT_FIELDS.filter(
-            (field) => !Object.keys(normalizedRows[0]).includes(field)
-          );
-
-          if (missingHeaders.length) {
-            throw new Error(
-              "Missing required column headers: " + missingHeaders.join(", ")
-            );
-          }
-
-          // Keep the existing import behavior: ignore blank and duplicate barcodes.
-          const seenBarcodes = new Set();
-          const uniqueRows = normalizedRows.filter((row) => {
-            const barcode = String(row.barcode ?? "").trim().toUpperCase();
-            if (!barcode || seenBarcodes.has(barcode)) return false;
-            seenBarcodes.add(barcode);
-            return true;
-          });
-
-          if (!uniqueRows.length) {
-            throw new Error("No valid barcode records to import.");
-          }
-
-          if (
-            !confirm(
-              "You are about to replace the existing Product Master with " +
-                uniqueRows.length +
-                " unique product rows.\n\n" +
-                "The existing Product Master will remain unchanged unless every batch uploads successfully.\n\nContinue?"
-            )
-          ) {
-            return;
-          }
-
-          const uploadId =
-            "UPLOAD-" + Date.now() + "-" +
-            Math.random().toString(36).slice(2, 10);
-          const batchSize = 100;
-          const totalBatches = Math.ceil(uniqueRows.length / batchSize);
-
-          showMessage(
-            "uploadMessage",
-            "Preparing safe upload...",
-            "info"
-          );
-
-          const started = await apiRequest({
-            action: "uploadStart",
-            uploadId,
-            totalRows: uniqueRows.length
-          });
-          if (!started.ok) {
-            throw new Error(started.error || "Could not start upload.");
-          }
-
-          for (let i = 0; i < totalBatches; i++) {
-            const batch = uniqueRows.slice(i * batchSize, (i + 1) * batchSize);
-            const result = await apiRequest({
-              action: "uploadBatch",
-              uploadId,
-              rows: batch
-            });
-
-            if (!result.ok) {
-              throw new Error(
-                "Batch " + (i + 1) + " of " + totalBatches + " failed: " +
-                (result.error || "Unknown upload error.")
-              );
-            }
-
-            showMessage(
-              "uploadMessage",
-              "Uploading products: batch " + (i + 1) + " of " +
-                totalBatches + " (" +
-                Math.min((i + 1) * batchSize, uniqueRows.length) + " of " +
-                uniqueRows.length + " rows)...",
-              "info"
-            );
-          }
-
-          const finished = await apiRequest({
-            action: "uploadFinish",
-            uploadId
-          });
-
-          if (!finished.ok) {
-            throw new Error(finished.error || "Could not finalize Product Master.");
-          }
-
-          showMessage(
-            "uploadMessage",
-            "Product Master uploaded successfully. Imported: " +
-              uniqueRows.length + ". Skipped blank/duplicate barcodes: " +
-              (rows.length - uniqueRows.length) + ".",
-            "success-msg"
-          );
-          fileInput.value = "";
-        } catch (error) {
-          showMessage("uploadMessage", error.message, "error");
-        } finally {
-          uploadButton.disabled = false;
-          uploadButton.textContent = "Upload Product Master";
-        }
-      }
-
-      // Restore this tab's active session after a page refresh.
-      (function restoreSession() {
-        try {
-          const saved = sessionStorage.getItem("inventoryAuditSession");
-          if (saved) {
-            session = JSON.parse(saved);
-            if (session.sessionID && session.countBy && session.auditedBy) {
-              showApp();
-            } else {
-              sessionStorage.removeItem("inventoryAuditSession");
-            }
-          }
-        } catch (e) {
-          sessionStorage.removeItem("inventoryAuditSession");
-        }
-      })();
-    </script>
-  </body>
+(function restoreSession() {
+  try {
+    const saved = sessionStorage.getItem("inventoryAuditSession");
+    if (saved) {
+      session = JSON.parse(saved);
+      if (session.sessionID && session.countBy && session.auditedBy) showApp();
+      else sessionStorage.removeItem("inventoryAuditSession");
+    }
+  } catch (error) {
+    sessionStorage.removeItem("inventoryAuditSession");
+  }
+})();
+</script>
+</body>
 </html>
